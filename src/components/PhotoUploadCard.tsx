@@ -21,17 +21,23 @@ export function PhotoUploadCard({
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [isConverting, setIsConverting] = useState(false);
+  const [localError, setLocalError] = useState<string | null>(null);
   const [showCropControls, setShowCropControls] = useState(false);
 
-  const handleFiles = async (files: FileList | null) => {
-    const file = files?.[0];
-    if (file && isSupportedImageFile(file)) {
-      setIsConverting(true);
-      try {
-        await onSelectFile(meta.slotId, file);
-      } finally {
-        setIsConverting(false);
-      }
+  const handleFile = async (file: File | undefined) => {
+    if (!file) return;
+    setLocalError(null);
+    if (!isSupportedImageFile(file)) {
+      setLocalError(`Unsupported file "${file.name}". Please choose a JPG, PNG, WebP, or HEIC photo.`);
+      return;
+    }
+    setIsConverting(true);
+    try {
+      await onSelectFile(meta.slotId, file);
+    } catch (err) {
+      setLocalError(err instanceof Error ? err.message : 'Could not load this photo.');
+    } finally {
+      setIsConverting(false);
     }
   };
 
@@ -46,7 +52,7 @@ export function PhotoUploadCard({
       onDrop={(e) => {
         e.preventDefault();
         setIsDragging(false);
-        handleFiles(e.dataTransfer.files);
+        void handleFile(e.dataTransfer.files?.[0]);
       }}
     >
       <div className="upload-card-header">
@@ -92,18 +98,16 @@ export function PhotoUploadCard({
         ref={inputRef}
         id={`file-${meta.slotId}`}
         type="file"
-        accept="image/*,.heic,.heif"
+        accept="image/*,image/heic,image/heif,.heic,.heif"
         className="sr-only"
         onChange={(e) => {
           const picked = e.target.files?.[0];
-          if (picked) {
-            const dt = new DataTransfer();
-            dt.items.add(picked);
-            void handleFiles(dt.files);
-          }
           e.target.value = '';
+          void handleFile(picked);
         }}
       />
+
+      {localError && <p className="upload-error">{localError}</p>}
 
       {!photo ? (
         <button
