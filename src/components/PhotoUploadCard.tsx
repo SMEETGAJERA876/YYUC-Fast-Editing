@@ -95,7 +95,12 @@ export function PhotoUploadCard({
         accept="image/*,.heic,.heif"
         className="sr-only"
         onChange={(e) => {
-          handleFiles(e.target.files);
+          const picked = e.target.files?.[0];
+          if (picked) {
+            const dt = new DataTransfer();
+            dt.items.add(picked);
+            void handleFiles(dt.files);
+          }
           e.target.value = '';
         }}
       />

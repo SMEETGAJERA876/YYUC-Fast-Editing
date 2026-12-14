@@ -37,13 +37,38 @@ export async function readPhotoFile(file: File, slotId: PhotoSlotId): Promise<Up
   let blobToRead: Blob = file;
 
   if (isHeicFile(file)) {
-    const { default: heic2any } = await import('heic2any');
-    const converted = await heic2any({
-      blob: file,
-      toType: 'image/jpeg',
-      quality: 0.92,
-    });
-    blobToRead = Array.isArray(converted) ? converted[0] : converted;
+    try {
+      const mod = await import('heic2any');
+      const converter =
+        typeof mod.default === 'function'
+          ? mod.default
+          : typeof (mod as unknown as { default?: { default?: unknown } }).default?.default === 'function'
+            ? (mod as unknown as { default: { default: typeof mod.default } }).default.default
+            : (window as unknown as { heic2any?: typeof mod.default }).heic2any;
+
+      if (typeof converter !== 'function') {
+        throw new Error('HEIC converter failed to initialize.');
+      }
+
+      const converted = await converter({
+        blob: file,
+        toType: 'image/jpeg',
+        quality: 0.92,
+      });
+      blobToRead = Array.isArray(converted) ? converted[0] : converted;
+    } catch (err) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : typeof err === 'object' && err !== null && 'message' in err
+            ? String((err as { message: unknown }).message)
+            : String(err);
+
+      // If the file is already browser-readable (e.g. Safari or JPEG with .heic extension), use it directly
+      if (!/already browser readable/i.test(msg)) {
+        throw new Error(`HEIC conversion failed (${msg}). Try converting to JPG/PNG or opening in Safari.`);
+      }
+    }
   }
 
   return new Promise((resolve, reject) => {
