@@ -33,6 +33,28 @@ export function loadImageElement(src: string): Promise<HTMLImageElement> {
  * Reads a user-uploaded File as a data URL and measures its natural dimensions
  * while computing a face-friendly initial focal point.
  */
+const MAX_DECODED_DIMENSION = 2200;
+
+async function bitmapToJpegDataUrl(bitmap: ImageBitmap): Promise<{ dataUrl: string; width: number; height: number }> {
+  const scale = Math.min(1, MAX_DECODED_DIMENSION / Math.max(bitmap.width, bitmap.height));
+  const width = Math.max(1, Math.round(bitmap.width * scale));
+  const height = Math.max(1, Math.round(bitmap.height * scale));
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    throw new Error('Could not initialize canvas for HEIC conversion.');
+  }
+  ctx.drawImage(bitmap, 0, 0, width, height);
+  bitmap.close();
+  return {
+    dataUrl: canvas.toDataURL('image/jpeg', 0.92),
+    width,
+    height,
+  };
+}
+
 export async function readPhotoFile(file: File, slotId: PhotoSlotId): Promise<UploadedPhoto> {
   let blobToRead: Blob = file;
 
@@ -46,19 +68,36 @@ export async function readPhotoFile(file: File, slotId: PhotoSlotId): Promise<Up
 
   if (detectedHeic) {
     try {
-      blobToRead = await heicTo({
-        blob: file,
-        type: 'image/jpeg',
-        quality: 0.92,
-      });
-    } catch (err) {
-      const msg =
-        err instanceof Error
-          ? err.message
-          : typeof err === 'object' && err !== null && 'message' in err
-            ? String((err as { message: unknown }).message)
-            : String(err);
-      throw new Error(`Could not decode HEIC image (${msg}).`);
+      // Fast path: decode straight to ImageBitmap (skips slow WASM JPEG re-encoding)
+      const bitmap = await heicTo({ blob: file, type: 'bitmap' });
+      const { dataUrl, width, height } = await bitmapToJpegDataUrl(bitmap);
+      const isPortrait = height > width * 1.05;
+      return {
+        slotId,
+        fileName: file.name,
+        dataUrl,
+        naturalWidth: width,
+        naturalHeight: height,
+        zoom: 1,
+        focalX: 0.5,
+        focalY: isPortrait ? 0.32 : 0.44,
+      };
+    } catch {
+      try {
+        blobToRead = await heicTo({
+          blob: file,
+          type: 'image/jpeg',
+          quality: 0.92,
+        });
+      } catch (err) {
+        const msg =
+          err instanceof Error
+            ? err.message
+            : typeof err === 'object' && err !== null && 'message' in err
+              ? String((err as { message: unknown }).message)
+              : String(err);
+        throw new Error(`Could not decode HEIC image (${msg}).`);
+      }
     }
   }
 
