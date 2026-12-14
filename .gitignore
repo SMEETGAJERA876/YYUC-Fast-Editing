@@ -1,0 +1,20 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+dist-ssr/
+*.local
+*.tsbuildinfo
+
+# Environment & platform files
+.env
+.env.*
+.vercel/
+
+# Local reference-only images (app uses public/templates and public/samples)
+reference/
+
+# Editor / OS
+.DS_Store
+Thumbs.db
