@@ -13,7 +13,7 @@ export function isHeicFile(file: File): boolean {
 }
 
 export function isSupportedImageFile(file: File): boolean {
-  return file.type.startsWith('image/') || isHeicFile(file);
+  return file.type.startsWith('image/') || file.type === '' || isHeicFile(file);
 }
 
 /**
@@ -36,26 +36,21 @@ export function loadImageElement(src: string): Promise<HTMLImageElement> {
 export async function readPhotoFile(file: File, slotId: PhotoSlotId): Promise<UploadedPhoto> {
   let blobToRead: Blob = file;
 
-  if (isHeicFile(file)) {
+  const { heicTo, isHeic } = await import('heic-to');
+  let detectedHeic = false;
+  try {
+    detectedHeic = await isHeic(file);
+  } catch {
+    detectedHeic = isHeicFile(file);
+  }
+
+  if (detectedHeic) {
     try {
-      const mod = await import('heic2any');
-      const converter =
-        typeof mod.default === 'function'
-          ? mod.default
-          : typeof (mod as unknown as { default?: { default?: unknown } }).default?.default === 'function'
-            ? (mod as unknown as { default: { default: typeof mod.default } }).default.default
-            : (window as unknown as { heic2any?: typeof mod.default }).heic2any;
-
-      if (typeof converter !== 'function') {
-        throw new Error('HEIC converter failed to initialize.');
-      }
-
-      const converted = await converter({
+      blobToRead = await heicTo({
         blob: file,
-        toType: 'image/jpeg',
+        type: 'image/jpeg',
         quality: 0.92,
       });
-      blobToRead = Array.isArray(converted) ? converted[0] : converted;
     } catch (err) {
       const msg =
         err instanceof Error
@@ -63,11 +58,7 @@ export async function readPhotoFile(file: File, slotId: PhotoSlotId): Promise<Up
           : typeof err === 'object' && err !== null && 'message' in err
             ? String((err as { message: unknown }).message)
             : String(err);
-
-      // If the file is already browser-readable (e.g. Safari or JPEG with .heic extension), use it directly
-      if (!/already browser readable/i.test(msg)) {
-        throw new Error(`HEIC conversion failed (${msg}). Try converting to JPG/PNG or opening in Safari.`);
-      }
+      throw new Error(`Could not decode HEIC image (${msg}).`);
     }
   }
 
