@@ -1,5 +1,21 @@
 import type { PhotoSlotId, UploadedPhoto } from '../types/poster';
 
+const HEIC_MIME_TYPES = new Set([
+  'image/heic',
+  'image/heif',
+  'image/heic-sequence',
+  'image/heif-sequence',
+]);
+
+export function isHeicFile(file: File): boolean {
+  const mime = file.type.toLowerCase();
+  return HEIC_MIME_TYPES.has(mime) || /\.(heic|heif)$/i.test(file.name);
+}
+
+export function isSupportedImageFile(file: File): boolean {
+  return file.type.startsWith('image/') || isHeicFile(file);
+}
+
 /**
  * Loads an image from a URL or data URL into an HTMLImageElement.
  */
@@ -17,7 +33,19 @@ export function loadImageElement(src: string): Promise<HTMLImageElement> {
  * Reads a user-uploaded File as a data URL and measures its natural dimensions
  * while computing a face-friendly initial focal point.
  */
-export function readPhotoFile(file: File, slotId: PhotoSlotId): Promise<UploadedPhoto> {
+export async function readPhotoFile(file: File, slotId: PhotoSlotId): Promise<UploadedPhoto> {
+  let blobToRead: Blob = file;
+
+  if (isHeicFile(file)) {
+    const { default: heic2any } = await import('heic2any');
+    const converted = await heic2any({
+      blob: file,
+      toType: 'image/jpeg',
+      quality: 0.92,
+    });
+    blobToRead = Array.isArray(converted) ? converted[0] : converted;
+  }
+
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onerror = () => reject(new Error('Could not read the selected image file.'));
@@ -45,7 +73,7 @@ export function readPhotoFile(file: File, slotId: PhotoSlotId): Promise<Uploaded
         reject(err);
       }
     };
-    reader.readAsDataURL(file);
+    reader.readAsDataURL(blobToRead);
   });
 }
 

@@ -1,11 +1,12 @@
 import { useRef, useState } from 'react';
 import { ImagePlus, RotateCcw, SlidersHorizontal, Trash2, Upload } from 'lucide-react';
 import type { PhotoSlotId, PhotoSlotMeta, UploadedPhoto } from '../types/poster';
+import { isSupportedImageFile } from '../utils/imageLoader';
 
 interface PhotoUploadCardProps {
   meta: PhotoSlotMeta;
   photo: UploadedPhoto | null;
-  onSelectFile: (slotId: PhotoSlotId, file: File) => void;
+  onSelectFile: (slotId: PhotoSlotId, file: File) => Promise<void> | void;
   onUpdateCrop: (slotId: PhotoSlotId, patch: Partial<Pick<UploadedPhoto, 'zoom' | 'focalX' | 'focalY'>>) => void;
   onRemove: (slotId: PhotoSlotId) => void;
 }
@@ -19,12 +20,18 @@ export function PhotoUploadCard({
 }: PhotoUploadCardProps) {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [isDragging, setIsDragging] = useState(false);
+  const [isConverting, setIsConverting] = useState(false);
   const [showCropControls, setShowCropControls] = useState(false);
 
-  const handleFiles = (files: FileList | null) => {
+  const handleFiles = async (files: FileList | null) => {
     const file = files?.[0];
-    if (file && file.type.startsWith('image/')) {
-      onSelectFile(meta.slotId, file);
+    if (file && isSupportedImageFile(file)) {
+      setIsConverting(true);
+      try {
+        await onSelectFile(meta.slotId, file);
+      } finally {
+        setIsConverting(false);
+      }
     }
   };
 
@@ -85,7 +92,7 @@ export function PhotoUploadCard({
         ref={inputRef}
         id={`file-${meta.slotId}`}
         type="file"
-        accept="image/*"
+        accept="image/*,.heic,.heif"
         className="sr-only"
         onChange={(e) => {
           handleFiles(e.target.files);
@@ -97,10 +104,15 @@ export function PhotoUploadCard({
         <button
           type="button"
           className="dropzone-btn"
+          disabled={isConverting}
           onClick={() => inputRef.current?.click()}
         >
           <ImagePlus size={20} style={{ color: meta.accentColor }} />
-          <span>Click or drop image for {meta.frameName}</span>
+          <span>
+            {isConverting
+              ? 'Converting HEIC photo...'
+              : `Click or drop image (JPG, PNG, HEIC) for ${meta.frameName}`}
+          </span>
         </button>
       ) : (
         <div className="uploaded-preview-row">
@@ -116,10 +128,11 @@ export function PhotoUploadCard({
           <button
             type="button"
             className="replace-btn"
+            disabled={isConverting}
             onClick={() => inputRef.current?.click()}
           >
             <Upload size={13} />
-            Replace
+            {isConverting ? 'Converting...' : 'Replace'}
           </button>
         </div>
       )}
